@@ -12,25 +12,13 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.ideasprojects.caesar_londono_20250809.MainActivity
 import com.ideasprojects.caesar_londono_20250809.R
-import com.ideasprojects.caesar_londono_20250809.domain.repository.PromotionRepository
-import com.ideasprojects.caesar_londono_20250809.notification.PromotionNotificationManager
-import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
-@AndroidEntryPoint
 class PromotionNotificationService : Service() {
-
-    @Inject
-    lateinit var promotionRepository: PromotionRepository
-    
-    @Inject
-    lateinit var notificationManager: PromotionNotificationManager
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + Job())
     private var notificationJob: Job? = null
@@ -39,6 +27,7 @@ class PromotionNotificationService : Service() {
         const val FOREGROUND_SERVICE_ID = 1000
         const val FOREGROUND_CHANNEL_ID = "promotion_service_channel"
         const val FOREGROUND_CHANNEL_NAME = "Servicio de Promociones"
+        const val PROMOTION_CHANNEL_ID = "promotion_notifications"
         const val NOTIFICATION_INTERVAL_MS = 120_000L // 120 segundos
 
         fun startService(context: Context) {
@@ -58,13 +47,13 @@ class PromotionNotificationService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createForegroundNotificationChannel()
+        createNotificationChannels()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(FOREGROUND_SERVICE_ID, createForegroundNotification())
         startPromotionNotifications()
-        return START_STICKY // El servicio se reinicia si es terminado por el sistema
+        return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -74,9 +63,12 @@ class PromotionNotificationService : Service() {
         notificationJob?.cancel()
     }
 
-    private fun createForegroundNotificationChannel() {
+    private fun createNotificationChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
+            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            
+            // Canal para el servicio foreground
+            val serviceChannel = NotificationChannel(
                 FOREGROUND_CHANNEL_ID,
                 FOREGROUND_CHANNEL_NAME,
                 NotificationManager.IMPORTANCE_LOW
@@ -85,8 +77,19 @@ class PromotionNotificationService : Service() {
                 setShowBadge(false)
             }
             
-            val systemNotificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            systemNotificationManager.createNotificationChannel(channel)
+            // Canal para las notificaciones de promociones
+            val promotionChannel = NotificationChannel(
+                PROMOTION_CHANNEL_ID,
+                "Promociones IACC Airlines",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Notificaciones de nuevas promociones en vuelos"
+                enableVibration(true)
+                setShowBadge(true)
+            }
+            
+            notificationManager.createNotificationChannel(serviceChannel)
+            notificationManager.createNotificationChannel(promotionChannel)
         }
     }
 
@@ -113,22 +116,26 @@ class PromotionNotificationService : Service() {
         notificationJob = serviceScope.launch {
             var notificationCount = 1
             
+            // Lista simple de promociones para testing
+            val promotions = listOf(
+                "BOG → MIA desde $450",
+                "MDE → NYC desde $520",
+                "CLO → LAX desde $480",
+                "CTG → MIA desde $380",
+                "BOG → MAD desde $650"
+            )
+            
             while (true) {
                 try {
-                    // Obtener promociones desde el Flow
-                    val promotions = promotionRepository.getPromotions().first()
+                    // Seleccionar una promoción aleatoria
+                    val randomPromotion = promotions.random()
+                    val title = "¡Nueva Promoción IACC Airlines!"
+                    val message = "Vuelo $randomPromotion"
                     
-                    if (promotions.isNotEmpty()) {
-                        val randomPromotion = promotions.random()
-                        val title = "¡Nueva Promoción IACC Airlines!"
-                        val message = "Vuelo ${randomPromotion.origin} → ${randomPromotion.destination} desde $${randomPromotion.price}"
-                        
-                        notificationManager.sendPromotionNotification(title, message)
-                        
-                        // Log para debugging (opcional)
-                        println("Notificación #$notificationCount enviada: $message")
-                        notificationCount++
-                    }
+                    sendPromotionNotification(title, message)
+                    
+                    println("Notificación #$notificationCount enviada: $message")
+                    notificationCount++
                     
                     // Esperar 120 segundos antes de la siguiente notificación
                     delay(NOTIFICATION_INTERVAL_MS)
@@ -139,6 +146,35 @@ class PromotionNotificationService : Service() {
                     delay(NOTIFICATION_INTERVAL_MS)
                 }
             }
+        }
+    }
+
+    private fun sendPromotionNotification(title: String, message: String) {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        }
+        
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(this, PROMOTION_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
+        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        try {
+            notificationManager.notify(1001, notification)
+        } catch (e: SecurityException) {
+            e.printStackTrace()
         }
     }
 }

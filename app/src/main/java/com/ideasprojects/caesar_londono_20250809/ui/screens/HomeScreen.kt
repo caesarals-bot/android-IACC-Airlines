@@ -1,5 +1,10 @@
 package com.ideasprojects.caesar_londono_20250809.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,17 +32,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.ideasprojects.caesar_londono_20250809.domain.model.Promotion
 import com.ideasprojects.caesar_londono_20250809.navigation.AppScreen
+import com.ideasprojects.caesar_londono_20250809.notification.PromotionAlarmManager
 import com.ideasprojects.caesar_londono_20250809.ui.viewmodel.HomeScreenViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,6 +58,22 @@ fun HomeScreen(
     viewModel: HomeScreenViewModel = hiltViewModel()
 ) {
     val promotions by viewModel.promotions.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var notificationsEnabled by remember { mutableStateOf(false) }
+    
+    // Crear instancia del AlarmManager
+    val alarmManager = remember { PromotionAlarmManager() }
+    
+    // Launcher para solicitar permisos de notificación
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            // Permiso otorgado, iniciar alarmas
+            alarmManager.startPeriodicNotifications(context)
+            notificationsEnabled = true
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -63,13 +92,62 @@ fun HomeScreen(
             )
         }
     ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier.padding(paddingValues),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Column(
+            modifier = Modifier.padding(paddingValues)
         ) {
-            items(promotions) { promotion ->
-                PromotionCard(promotion = promotion)
+            // Botón para activar/desactivar notificaciones
+            Button(
+                onClick = {
+                    if (!notificationsEnabled) {
+                        // Verificar permisos antes de iniciar
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val hasPermission = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) == PackageManager.PERMISSION_GRANTED
+                            
+                            if (hasPermission) {
+                                alarmManager.startPeriodicNotifications(context)
+                                notificationsEnabled = true
+                            } else {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        } else {
+                            // En versiones anteriores a Android 13, no se requiere permiso
+                            alarmManager.startPeriodicNotifications(context)
+                            notificationsEnabled = true
+                        }
+                    } else {
+                        // Detener alarmas
+                        alarmManager.stopPeriodicNotifications(context)
+                        notificationsEnabled = false
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Notifications,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+                Text(
+                    text = if (notificationsEnabled) 
+                        "Detener Notificaciones (cada 120s)" 
+                    else 
+                        "Activar Notificaciones (cada 120s)"
+                )
+            }
+            
+            // Lista de promociones
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(promotions) { promotion ->
+                    PromotionCard(promotion = promotion)
+                }
             }
         }
     }

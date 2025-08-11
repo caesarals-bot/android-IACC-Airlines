@@ -29,12 +29,11 @@
             </intent-filter>
         </activity>
 
-        <!-- Servicio para notificaciones de promociones -->
-        <service
-            android:name=".service.PromotionNotificationService"
+        <!-- Receptor para notificaciones de promociones -->
+        <receiver
+            android:name=".notification.PromotionAlarmReceiver"
             android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:exported="false" />
 
     </application>
 
