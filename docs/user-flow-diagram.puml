@@ -1,0 +1,117 @@
+@startuml IACC Airlines - Flujo de Usuario
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam handwritten false
+skinparam shadowing false
+
+title **IACC Airlines - Flujo de Usuario y Notificaciones**
+
+actor Usuario as user
+participant "WelcomeScreen" as welcome
+participant "LoginScreen" as login
+participant "RegisterScreen" as register
+participant "HomeScreen" as home
+participant "LoginViewModel" as loginVM
+participant "HomeScreenViewModel" as homeVM
+participant "AlarmManager" as alarm
+participant "BroadcastReceiver" as receiver
+participant "NotificationManager" as notif
+participant "Room Database" as db
+
+== Flujo de Autenticación ==
+
+user -> welcome: Abre aplicación
+activate welcome
+welcome -> user: Muestra opciones:\n- Iniciar Sesión\n- Registrarse
+user -> welcome: Selecciona "Iniciar Sesión"
+welcome -> login: Navega a Login
+deactivate welcome
+
+activate login
+login -> user: Solicita credenciales
+user -> login: Ingresa email y password
+login -> loginVM: validateLogin(email, password)
+activate loginVM
+loginVM -> loginVM: Valida formato y datos
+loginVM -> login: Login exitoso
+deactivate loginVM
+login -> home: Navega a HomeScreen
+deactivate login
+
+== Flujo Principal - HomeScreen ==
+
+activate home
+home -> homeVM: Cargar promociones
+activate homeVM
+homeVM -> db: getPromotions()
+activate db
+db -> homeVM: Lista de promociones
+deactivate db
+homeVM -> home: Promociones cargadas
+home -> user: Muestra:\n- Lista de promociones\n- Botón "Activar Notificaciones"
+deactivate homeVM
+
+== Activación de Notificaciones ==
+
+user -> home: Hace clic en\n"Activar Notificaciones (cada 120s)"
+activate home
+home -> home: Verifica permisos Android 13+
+alt Permisos no otorgados
+    home -> user: Solicita permisos de notificación
+    user -> home: Otorga permisos
+end
+
+home -> alarm: startPeriodicNotifications(context)
+activate alarm
+alarm -> receiver: sendImmediateNotification()
+activate receiver
+receiver -> notif: Crear canal de notificación
+activate notif
+notif -> user: 📱 "✅ Sistema de Notificaciones Activado"
+deactivate notif
+deactivate receiver
+
+alarm -> alarm: setRepeating(\n  AlarmManager.RTC_WAKEUP,\n  triggerTime,\n  120_000L, // 120 segundos\n  pendingIntent\n)
+alarm -> home: Alarmas configuradas
+deactivate alarm
+home -> user: Confirma activación
+deactivate home
+
+== Ciclo de Notificaciones Periódicas ==
+
+loop Cada 120 segundos
+    alarm -> receiver: Dispara alarma
+    activate receiver
+    receiver -> receiver: Selecciona promoción aleatoria:\n- "BOG → MIA desde $450"\n- "MDE → NYC desde $520"\n- "CLO → LAX desde $480"
+    receiver -> notif: sendNotification()
+    activate notif
+    notif -> user: 📱 "¡Nueva Promoción IACC Airlines!\nVuelo BOG → MIA desde $450"
+    deactivate notif
+    deactivate receiver
+end
+
+== Desactivación de Notificaciones ==
+
+user -> home: Hace clic en\n"Detener Notificaciones"
+activate home
+home -> alarm: stopPeriodicNotifications(context)
+activate alarm
+alarm -> alarm: cancel(pendingIntent)
+alarm -> home: Alarmas canceladas
+deactivate alarm
+home -> user: Notificaciones desactivadas
+deactivate home
+
+== Cierre de Sesión ==
+
+user -> home: Hace clic en botón "Cerrar Sesión"
+activate home
+home -> homeVM: logout()
+activate homeVM
+homeVM -> alarm: stopPeriodicNotifications(context)
+homeVM -> homeVM: Limpiar estado de sesión
+homeVM -> welcome: Navegar a WelcomeScreen
+deactivate homeVM
+deactivate home
+
+@enduml

@@ -32,26 +32,34 @@ class PromotionAlarmManager @Inject constructor() {
         // Enviar notificación inmediata para testing
         sendImmediateNotification(context)
 
-        // Configurar alarma periódica con mayor precisión
+        // Configurar alarma periódica más robusta
         val triggerTime = System.currentTimeMillis() + NOTIFICATION_INTERVAL_MS
 
         try {
+            // Intentar diferentes métodos según la versión de Android
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                // Para Android 6.0+ usar setExactAndAllowWhileIdle para mayor precisión
-                // Nota: setRepeating no es exacto en versiones modernas, así que programamos una sola vez
-                alarmManager.setExactAndAllowWhileIdle(
+                // Para Android 6.0+ - Usar setRepeating que es más confiable para intervalos regulares
+                alarmManager.setRepeating(
                     AlarmManager.RTC_WAKEUP,
                     triggerTime,
+                    NOTIFICATION_INTERVAL_MS,
                     pendingIntent
                 )
+                println("Alarma periódica configurada con setRepeating para Android 6.0+")
             } else {
-                alarmManager.setExact(
+                // Para versiones anteriores
+                alarmManager.setRepeating(
                     AlarmManager.RTC_WAKEUP,
                     triggerTime,
+                    NOTIFICATION_INTERVAL_MS,
                     pendingIntent
                 )
+                println("Alarma periódica configurada con setRepeating para Android <6.0")
             }
+            
             println("Alarma de promoción configurada para: ${java.util.Date(triggerTime)}")
+            println("Intervalo: cada ${NOTIFICATION_INTERVAL_MS / 1000} segundos")
+            
         } catch (e: Exception) {
             e.printStackTrace()
             println("Error configurando alarma: ${e.message}")
@@ -80,36 +88,10 @@ class PromotionAlarmManager @Inject constructor() {
         println("Alarmas de promoción detenidas")
     }
 
-    // Método para reprogramar la siguiente alarma (llamado desde el receiver)
+    // Método simplificado - ya no necesitamos reprogramación manual con setRepeating
     fun scheduleNextAlarm(context: Context) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, PromotionAlarmReceiver::class.java)
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            ALARM_REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val nextTriggerTime = System.currentTimeMillis() + NOTIFICATION_INTERVAL_MS
-
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    nextTriggerTime,
-                    pendingIntent
-                )
-            } else {
-                alarmManager.setExact(
-                    AlarmManager.RTC_WAKEUP,
-                    nextTriggerTime,
-                    pendingIntent
-                )
-            }
-            println("Siguiente alarma programada para: ${java.util.Date(nextTriggerTime)}")
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+        println("scheduleNextAlarm llamado - no es necesario con setRepeating")
+        // Con setRepeating, las alarmas se repiten automáticamente
+        // Pero podemos usar este método como fallback si es necesario
     }
 }

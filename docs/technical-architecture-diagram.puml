@@ -1,0 +1,136 @@
+@startuml IACC Airlines - Arquitectura Técnica
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam handwritten false
+skinparam shadowing false
+
+title **IACC Airlines - Arquitectura Técnica del Sistema de Notificaciones**
+
+package "UI Layer (Jetpack Compose)" {
+    component [HomeScreen] as home {
+        [Button: Activar\nNotificaciones] as btnActivate
+        [Button: Desactivar\nNotificaciones] as btnDeactivate
+        [LazyColumn:\nPromociones] as promotionsList
+    }
+}
+
+package "ViewModel Layer" {
+    component [HomeScreenViewModel] as homeVM {
+        [promotions: StateFlow] as promotionsState
+        [navigationEvent: StateFlow] as navEvent
+        [logout()] as logoutMethod
+    }
+}
+
+package "Notification System Core" {
+    component [PromotionAlarmManager] as alarmMgr {
+        [startPeriodicNotifications()] as startMethod
+        [stopPeriodicNotifications()] as stopMethod
+        [NOTIFICATION_INTERVAL_MS = 120_000L] as interval
+    }
+    
+    component [PromotionAlarmReceiver] as receiver {
+        [onReceive()] as onReceiveMethod
+        [sendPromotionNotification()] as sendPromoMethod
+        [createNotificationChannel()] as createChannelMethod
+    }
+}
+
+package "Android System Services" {
+    component [AlarmManager] as androidAlarm {
+        [setRepeating()] as setRepeatingMethod
+        [cancel()] as cancelMethod
+        [RTC_WAKEUP] as rtcWakeup
+    }
+    
+    component [NotificationManager] as notifMgr {
+        [notify()] as notifyMethod
+        [createNotificationChannel()] as createChannel
+        [IMPORTANCE_DEFAULT] as importance
+    }
+    
+    component [BroadcastReceiver] as broadcastSystem {
+        [Intent Filter] as intentFilter
+        [PendingIntent] as pendingIntent
+    }
+}
+
+package "Data Layer" {
+    component [Room Database] as roomDB {
+        [PromotionEntity] as entity
+        [PromotionDao] as dao
+        [AppDatabase] as database
+    }
+    
+    component [Promotion Repository] as repo {
+        [getPromotions()] as getPromotions
+        [Repository Pattern] as repoPattern
+    }
+}
+
+package "Notification Content" {
+    component [Promotion Data] as promoData {
+        [BOG → MIA desde $450] as promo1
+        [MDE → NYC desde $520] as promo2
+        [CLO → LAX desde $480] as promo3
+        [CTG → MIA desde $380] as promo4
+        [BOG → MAD desde $650] as promo5
+    }
+}
+
+' Connections with detailed flow
+btnActivate --> alarmMgr : **1. Usuario activa**\nstartPeriodicNotifications()
+alarmMgr --> androidAlarm : **2. Programa alarmas**\nsetRepeating(120_000L)
+androidAlarm --> broadcastSystem : **3. Crea PendingIntent**\nALARM_REQUEST_CODE = 1000
+broadcastSystem --> receiver : **4. Cada 120 segundos**\nDispara onReceive()
+
+receiver --> promoData : **5. Selecciona promoción**\npromotions.random()
+receiver --> notifMgr : **6. Envía notificación**\nnotify(NOTIFICATION_ID)
+notifMgr --> home : **7. Usuario ve notificación**\n"¡Nueva Promoción IACC Airlines!"
+
+btnDeactivate --> alarmMgr : **8. Usuario desactiva**\nstopPeriodicNotifications()
+alarmMgr --> androidAlarm : **9. Cancela alarmas**\ncancel(pendingIntent)
+
+' Data flow for promotions display
+homeVM --> repo : **Carga inicial**\ngetPromotions()
+repo --> roomDB : **Consulta BD**\nDAO queries
+roomDB --> promotionsList : **Muestra promociones**\nLazyColumn
+
+' Technical specifications
+note right of alarmMgr
+**Configuración Técnica:**
+- Intervalo: 120,000ms (120 segundos)
+- Tipo: AlarmManager.RTC_WAKEUP
+- Método: setRepeating() para repetición automática
+- Request Code: 1000
+- Flags: FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE
+end note
+
+note right of receiver
+**BroadcastReceiver:**
+- Registrado en AndroidManifest.xml
+- Maneja intents de alarma
+- Crea canal de notificación (Android 8.0+)
+- Selección aleatoria de promociones
+- Notificación con PendingIntent a MainActivity
+end note
+
+note right of roomDB
+**Base de Datos Local:**
+- SQLite con Room ORM
+- 5 promociones precargadas
+- Entidad: PromotionEntity
+- DAO: PromotionDao
+- Patrón Repository para abstracción
+end note
+
+note right of notifMgr
+**Sistema de Notificaciones:**
+- Canal: "promotion_notifications"
+- Importancia: IMPORTANCE_DEFAULT
+- Vibración habilitada
+- Badge habilitado
+- Auto-cancel: true
+end note
+
+@enduml

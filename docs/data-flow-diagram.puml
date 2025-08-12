@@ -1,0 +1,95 @@
+@startuml IACC Airlines - Flujo de Datos
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam handwritten false
+skinparam shadowing false
+
+title **IACC Airlines - Arquitectura y Flujo de Datos**
+
+package "Presentation Layer" {
+    [WelcomeScreen] as welcome
+    [LoginScreen] as login
+    [RegisterScreen] as register
+    [HomeScreen] as home
+}
+
+package "ViewModel Layer" {
+    [LoginViewModel] as loginVM
+    [RegisterViewModel] as registerVM
+    [HomeScreenViewModel] as homeVM
+}
+
+package "Domain Layer" {
+    [PromotionRepository\nInterface] as repoInterface
+    [Promotion\nModel] as promotionModel
+}
+
+package "Data Layer" {
+    [PromotionRepository\nImpl] as repoImpl
+    [PromotionDao] as dao
+    [AppDatabase\n(Room)] as database
+    [PromotionEntity] as entity
+}
+
+package "Notification System" {
+    [PromotionAlarmManager] as alarmManager
+    [PromotionAlarmReceiver] as receiver
+    [NotificationManager] as notifManager
+}
+
+package "Android System" {
+    [AlarmManager\n(Android)] as androidAlarm
+    [NotificationChannel] as channel
+    [PendingIntent] as pendingIntent
+}
+
+package "External Storage" {
+    database SQLite as sqlite
+}
+
+' Presentation to ViewModel connections
+welcome --> loginVM : Navigation events
+login --> loginVM : User credentials
+register --> registerVM : Registration data
+home --> homeVM : UI events
+home --> alarmManager : Notification control
+
+' ViewModel to Domain connections
+loginVM --> repoInterface : Authentication
+registerVM --> repoInterface : User registration
+homeVM --> repoInterface : Load promotions
+homeVM --> promotionModel : Data transformation
+
+' Domain to Data connections
+repoInterface --> repoImpl : Implementation
+repoImpl --> dao : Database operations
+dao --> database : SQL queries
+database --> entity : Entity mapping
+database --> sqlite : Data persistence
+
+' Notification System connections
+alarmManager --> androidAlarm : Schedule alarms
+alarmManager --> receiver : Immediate notifications
+androidAlarm --> receiver : Trigger events (120s)
+receiver --> notifManager : Create notifications
+notifManager --> channel : Android notifications
+alarmManager --> pendingIntent : Alarm configuration
+
+' Data flow annotations
+note right of homeVM : **Estado de UI**\n- Lista de promociones\n- Estado de notificaciones\n- Eventos de navegación
+
+note right of repoImpl : **Repository Pattern**\n- Abstrae acceso a datos\n- Maneja Room Database\n- Proporciona datos a ViewModels
+
+note right of database : **Room Database**\n- 5 promociones precargadas\n- Entidades: PromotionEntity\n- DAOs: PromotionDao
+
+note right of alarmManager : **Sistema de Alarmas**\n- setRepeating() cada 120s\n- Gestión de PendingIntents\n- Control de ciclo de vida
+
+note right of receiver : **BroadcastReceiver**\n- Recibe eventos de alarma\n- Selecciona promoción aleatoria\n- Envía notificación al usuario
+
+' Data flow arrows with labels
+loginVM ..> homeVM : **Login exitoso**\nNavegación a HomeScreen
+homeVM ..> alarmManager : **Activar notificaciones**\nstartPeriodicNotifications()
+androidAlarm ..> receiver : **Cada 120 segundos**\nDispara BroadcastReceiver
+receiver ..> notifManager : **Promoción aleatoria**\n"¡Nueva Promoción IACC Airlines!"
+
+@enduml
